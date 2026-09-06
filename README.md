@@ -1,109 +1,78 @@
 # Rhea Atlas
 
-Plugin-based web operations UI for the Rhea multi-model advisory system.
-Built with Next.js 15, React 19, Three.js, Zustand, and Tailwind CSS.
+**Make invisible pressure visible.**
 
-## What is Atlas
+Rhea Atlas is a web operations instrument for the Rhea agent ecosystem: service status, competing answers, agent messages, workflows, research, and a three-dimensional view of changing state.
 
-Atlas is the primary web frontend for the Rhea platform. It provides:
+A queue grows. A conversation goes quiet. A health indicator stays green. The interesting question is how those events connect. Atlas brings their signals into one place so the operator can follow the question beyond the first reassuring number.
 
-- **Command Centre** (`/cc`) — live agent monitoring, tribunal queries, radio feed, office messages, NDI status
-- **3D visualization shell** — Three.js island scene driven by real-time D-Metric from the backend
-- **Mnemosyne Whisper** — mood-aware ambient message overlay (entering/focused/frustrated/triumphant/idle/departing)
-- **Hyperion Bar** — top navigation bar with live provider count, Redis status, D-Metric
-- **Aletheia stats** — proof count and ontology coverage pulled from the Aletheia knowledge pipeline
+**Current form:** a Next.js / React client with six registered command-centre routes, procedural graphics, polling, and server-sent events. Useful data and successful actions depend on the configured backend. Some visual metrics are derived from other values; they need interpretation.
 
-## Architecture
+## Learn to read the instrument
 
-```
-Shell (layout.tsx + HyperionBar + MnemosyneWhisper)
-  └── Plugin registry (src/plugins/index.ts)
-        ├── console     /cc          CommandCentre component
-        ├── automation  /cc/automation
-        ├── decisions   /cc/decisions
-        ├── papers      /cc/papers
-        ├── graphics    /cc/graphics
-        └── wallet      /cc/wallet
+Topology asks which things are connected. Geometry gives those relationships a measurable shape: positions, distances, or costs, according to a chosen model. Flow asks what actually moves through the connections.
 
-State
-  useAtlasStore  — islands, D-Metric, provider count, Redis status, Aletheia stats
-  useWhisperStore — mood detection, whisper queue, auto-dismiss
+Those distinctions matter when looking at a beautiful graph. A bright edge might represent a relationship, a count, or a designer's choice. It becomes evidence about traffic only when an observation and a defined mapping support that reading. Atlas is a place to make those mappings visible and worth questioning.
 
-Data sync
-  useAtlasSync   — polls /health + /ui/atlas + SSE /ui/events every 5 s
-                   polls /aletheia/stats every 30 s
-```
+Today, [the synchronization hook](src/hooks/useAtlasSync.ts) reads service health and projection data. Its D-Metric prefers supplied fields but can fall back to a formula based on audit-record count; island complexity also uses that count. Neither is an independent measurement of network curvature or an attack detector.
 
-## How to create a plugin
+## Inside the window
 
-1. Create your page at `src/app/cc/<plugin-id>/page.tsx` (standard Next.js App Router page).
-2. Register it in `src/plugins/index.ts`:
+| Route | What you can explore |
+|---|---|
+| `/cc` | Agent status, Tribunal requests, radio, history, office messages, NDI status |
+| `/cc/automation` | Workflow construction and requests to execute workflows |
+| `/cc/decisions` | Decision and architecture-record views |
+| `/cc/papers` | Research documents and analysis requests |
+| `/cc/graphics` | Graphics and media controls |
+| `/cc/wallet` | Credit, cost, and wallet-related views |
 
-```typescript
-import React from 'react';
-import { registerPlugin } from '@/plugins';
+These are [six client route registrations](src/plugins/index.ts), each with its own service dependencies. Several screens can submit requests or change remote state; Atlas is an operations interface as well as a display.
 
-registerPlugin({
-  id: 'my-plugin',
-  name: 'My Plugin',
-  route: '/cc/my-plugin',
-  icon: 'star',                          // icon hint for nav UI
-  component: React.lazy(() => import('../app/cc/my-plugin/page')),
-  storeSlice: { myKey: 'initialValue' }, // optional Zustand slice data
-});
+```text
+Browser
+  ├── visual state ← health / projection polling + event stream
+  └── command-centre routes ↔ configured Rhea services
 ```
 
-3. Add a `<Link href="/cc/my-plugin">` entry in the tab bar inside `src/app/cc/page.tsx` if you want it visible in the Command Centre nav.
+[useAtlasSync](src/hooks/useAtlasSync.ts) polls health/projection endpoints every 5 seconds and Aletheia statistics every 30 seconds, alongside the `/ui/events` event stream. [The shared store](src/store/useAtlasStore.ts) holds the visual state. [The command centre](src/app/cc/page.tsx) contains its own service calls.
 
-Plugins are lazy-loaded: the shell fetches each chunk only when the user navigates to that route.
+## Run the web client
 
-## Current plugins
-
-| ID | Route | Description |
-|----|-------|-------------|
-| console | /cc | Live agent monitor, tribunal query, radio feed, office messages, NDI |
-| automation | /cc/automation | Scheduled task automation |
-| decisions | /cc/decisions | ADR viewer (Architecture Decision Records) |
-| papers | /cc/papers | Research paper viewer backed by Aletheia pipeline |
-| graphics | /cc/graphics | NDI & media output control |
-| wallet | /cc/wallet | Token budget and cost tracking |
-
-## Environment variables
-
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `NEXT_PUBLIC_RHEA_API` | `http://localhost:8000` | Rhea API gateway (Themis) |
-| `NEXT_PUBLIC_TRIBUNAL_API` | `{RHEA_API}/api` | Tribunal sub-path |
-| `NEXT_PUBLIC_TRIBUNAL_API_KEY` | `` | Bearer token for tribunal |
-| `NEXT_PUBLIC_CC_API` | `http://localhost:8400` | tribunal_api.py direct port |
-| `NEXT_PUBLIC_CC_API_KEY` | `dev-bypass` | API key for CC endpoints |
-
-Copy `.env.local.example` (create one from the table above) and fill in real values for production.
-
-## Build and run
+From this checkout, with Node.js 20+:
 
 ```bash
-npm install
-npm run dev        # localhost:3000
-npm run build      # production build
-npm run start      # serve production build
-npm run lint       # ESLint
+npm ci
+npm run dev
 ```
 
-Requires Node 20+.
+Open [the Atlas view](http://localhost:3000) or [the command centre](http://localhost:3000/cc). For a production build, use `npm run build`, then `npm run start`. The scripts and dependency versions live in [package.json](package.json).
 
-## Backend dependency
+Create `.env.local` if you need different service addresses:
 
-Atlas talks to `tribunal_api.py` (default `:8400`) for agent status, radio feed, history, office messages, and tribunal queries. It also polls Themis (`:8000`) for health metrics and the Aletheia knowledge pipeline for proof counts. The app renders gracefully when the backend is offline — all data panels show empty states without crashing.
+| Variable | Default |
+|---|---|
+| `NEXT_PUBLIC_RHEA_API` | `http://localhost:8000` |
+| `NEXT_PUBLIC_TRIBUNAL_API` | The Rhea API base followed by `/api` |
+| `NEXT_PUBLIC_CC_API` | `http://localhost:8400` |
+| `NEXT_PUBLIC_TRIBUNAL_API_KEY` | Empty |
+| `NEXT_PUBLIC_CC_API_KEY` | `dev-bypass` |
 
-## Tech stack
+**Every `NEXT_PUBLIC_*` value is exposed to the browser. Do not put private service credentials in these variables.** The `dev-bypass` value is a development fallback in the client, not proof of authorized access or an authentication setup for production. See [shared configuration](src/lib/config.ts) and [CC configuration](src/app/cc/page.tsx).
 
-- Next.js 15 (App Router)
-- React 19
-- Three.js + @react-three/fiber + @react-three/drei
-- Zustand 4 (with immer + devtools + persist middleware)
-- Framer Motion 12
-- Tailwind CSS 3
-- @xyflow/react (node graph)
-- pdfjs-dist (paper viewer)
-- TypeScript 5
+A running page establishes the frontend. Check its connected services separately before treating displayed state as current or a submitted request as completed.
+
+## Extend the view
+
+Add a page under `src/app/cc/<id>/page.tsx`, register it in [the plugin registry](src/plugins/index.ts), and add its navigation entry in [the command centre](src/app/cc/page.tsx). Give every new visual an answer to three questions: where did the value come from, how old is it, and what does its shape mean?
+
+The ambition is an instrument that makes complex systems legible enough to challenge. Красота должна выдерживать вопросы.
+
+## The surrounding system
+
+Start at [the Rhea family entrance](https://blueshoes.space/rhea/).
+
+- [Rhea / Tribunal](https://github.com/timelabs-npo/rhea-project) provides the coordination and service work this client addresses.
+- [Rhea Play](https://github.com/timelabs-npo/rhea-play) carries operations into a native macOS window.
+- [Rhea CLI](https://github.com/timelabs-npo/rhea-cli) puts service requests within reach of the terminal.
+- [Blueshoes](https://github.com/timelabs-npo/Blueshoes) investigates network paths and flow; an Atlas picture does not establish its routing capabilities.
